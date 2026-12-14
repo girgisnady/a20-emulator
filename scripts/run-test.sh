@@ -113,6 +113,7 @@ cp "$CFG" "$OUT/avd-config.ini"
 cat "$OUT/avd-list.txt"
 
 log "3/6 تشغيل المحاكي"
+adb start-server > /dev/null 2>&1 || true
 "$EMULATOR" -avd "$AVD" -no-window -no-audio -no-boot-anim -no-snapshot \
   -gpu swiftshader_indirect -accel on -camera-back emulated -camera-front emulated \
   -netdelay none -netspeed full > "$OUT/emulator.log" 2>&1 &
@@ -120,17 +121,27 @@ EMU_PID=$!
 adb start-server > /dev/null 2>&1
 BOOTED=0
 for i in $(seq 1 120); do
-  if [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = "1" ]; then
-    BOOTED=1
-    break
+  ONLINE="$(adb devices 2>/dev/null | awk '$2=="device"{print $1}' | head -1)"
+  if [ -n "$ONLINE" ]; then
+    if [ "$(adb -s "$ONLINE" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = "1" ]; then
+      BOOTED=1
+      break
+    fi
+  else
+    if adb devices 2>/dev/null | grep -q offline; then
+      adb reconnect offline > /dev/null 2>&1 || true
+    fi
+    if [ $((i % 10)) -eq 0 ]; then
+      adb kill-server > /dev/null 2>&1 || true
+      adb start-server > /dev/null 2>&1 || true
+    fi
   fi
   if ! kill -0 "$EMU_PID" 2>/dev/null; then
     log "المحاكي قفل قبل ما يخلص الإقلاع"
     break
   fi
   if [ $((i % 6)) -eq 0 ]; then
-    log "لسه بيقلع (محاولة $i) — adb: $(adb devices | tail -n +2 | tr '\n' ' ')"
-    tail -3 "$OUT/emulator.log" 2>/dev/null || true
+    log "لسه بيقلع (محاولة $i) — adb: $(adb devices 2>/dev/null | tail -n +2 | tr '\n' ' ')"
   fi
   sleep 5
 done
@@ -138,7 +149,6 @@ if [ "$BOOTED" != "1" ]; then
   log "المحاكي ماكملش الإقلاع"
   adb devices -l || true
   tail -120 "$OUT/emulator.log"
-  adb devices -l
   exit 1
 fi
 log "المحاكي جاهز"
