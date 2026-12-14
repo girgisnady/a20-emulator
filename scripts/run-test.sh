@@ -299,6 +299,9 @@ else
     adb shell "$KEYS_SCRIPT" > "$OUT/keys.log" 2>&1 || true
     sleep "${KEYS_WAIT:-3}"
     adb exec-out screencap -p > "$OUT/30-after-keys.png" 2>/dev/null || true
+    for f in $(adb shell "ls /sdcard/step*.png 2>/dev/null" | tr -d '\r'); do
+      adb pull "$f" "$OUT/$(basename "$f")" > /dev/null 2>&1 || true
+    done
     adb shell dumpsys window 2>/dev/null | grep -E 'mCurrentFocus|mFocusedApp' >> "$OUT/keys.log" || true
     adb shell dumpsys activity activities 2>/dev/null | grep -E 'ResumedActivity' | head -5 >> "$OUT/keys.log" || true
     cat "$OUT/keys.log"
