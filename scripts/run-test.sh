@@ -119,7 +119,7 @@ log "3/6 تشغيل المحاكي"
 EMU_PID=$!
 adb start-server > /dev/null 2>&1
 BOOTED=0
-for i in $(seq 1 180); do
+for i in $(seq 1 120); do
   if [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = "1" ]; then
     BOOTED=1
     break
@@ -128,11 +128,16 @@ for i in $(seq 1 180); do
     log "المحاكي قفل قبل ما يخلص الإقلاع"
     break
   fi
+  if [ $((i % 6)) -eq 0 ]; then
+    log "لسه بيقلع (محاولة $i) — adb: $(adb devices | tail -n +2 | tr '\n' ' ')"
+    tail -3 "$OUT/emulator.log" 2>/dev/null || true
+  fi
   sleep 5
 done
 if [ "$BOOTED" != "1" ]; then
   log "المحاكي ماكملش الإقلاع"
-  tail -60 "$OUT/emulator.log"
+  adb devices -l || true
+  tail -120 "$OUT/emulator.log"
   adb devices -l
   exit 1
 fi
