@@ -1,0 +1,80 @@
+name: A20 Android 9 emulator test
+
+on:
+  workflow_dispatch:
+    inputs:
+      apk_url:
+        description: "رابط مباشر لملف APK (سيبه فاضي لو الملف موجود في مجلد apk/)"
+        required: false
+        default: ""
+      package:
+        description: "اسم الحزمة (سيبه فاضي وهيتقرا من الـAPK)"
+        required: false
+        default: ""
+      wait_seconds:
+        description: "ثواني انتظار بعد فتح التطبيق قبل التصوير"
+        required: false
+        default: "15"
+      video_seconds:
+        description: "مدة الفيديو بالثواني (0 = بدون فيديو)"
+        required: false
+        default: "20"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: a20-emulator
+  cancel-in-progress: false
+
+jobs:
+  emulator:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: جلب الملفات
+        uses: actions/checkout@v7
+
+      - name: تفعيل KVM
+        run: |
+          set -e
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          ls -l /dev/kvm
+          test -w /dev/kvm
+          nproc
+          free -g | head -2
+
+      - name: تشغيل المحاكي وتصوير التطبيق
+        env:
+          APK_URL: ${{ inputs.apk_url }}
+          PACKAGE: ${{ inputs.package }}
+          WAIT_SECONDS: ${{ inputs.wait_seconds }}
+          VIDEO_SECONDS: ${{ inputs.video_seconds }}
+        run: bash scripts/run-test.sh
+
+      - name: رفع النتيجة كـArtifact
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: result-${{ github.run_number }}
+          path: out/
+          if-no-files-found: warn
+
+      - name: حفظ الصور جوه الريبو
+        if: always()
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -e
+          mkdir -p "shots/run-${GITHUB_RUN_NUMBER}"
+          cp out/*.png "shots/run-${GITHUB_RUN_NUMBER}/" 2>/dev/null || true
+          cp out/*.txt "shots/run-${GITHUB_RUN_NUMBER}/" 2>/dev/null || true
+          git config user.name "emulator-bot"
+          git config user.email "actions@users.noreply.github.com"
+          git add shots
+          if git diff --cached --quiet; then echo "مفيش جديد"; exit 0; fi
+          git commit -m "نتيجة التجربة ${GITHUB_RUN_NUMBER}"
+          git push "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" "HEAD:${GITHUB_REF_NAME}"
