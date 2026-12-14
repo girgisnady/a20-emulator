@@ -294,6 +294,16 @@ else
   adb shell dumpsys window 2>/dev/null | grep -E 'mCurrentFocus|mFocusedApp' > "$OUT/focus.txt" || true
   cat "$OUT/focus.txt" 2>/dev/null || true
 
+  if [ -n "${KEYS_SCRIPT:-}" ]; then
+    log "تنفيذ أوامر على الجهاز: $KEYS_SCRIPT"
+    adb shell "$KEYS_SCRIPT" > "$OUT/keys.log" 2>&1 || true
+    sleep "${KEYS_WAIT:-3}"
+    adb exec-out screencap -p > "$OUT/30-after-keys.png" 2>/dev/null || true
+    adb shell dumpsys window 2>/dev/null | grep -E 'mCurrentFocus|mFocusedApp' >> "$OUT/keys.log" || true
+    adb shell dumpsys activity activities 2>/dev/null | grep -E 'ResumedActivity' | head -5 >> "$OUT/keys.log" || true
+    cat "$OUT/keys.log"
+  fi
+
   V="${VIDEO_SECONDS:-0}"
   if [ "$V" -gt 0 ] 2>/dev/null; then
     log "تسجيل فيديو $V ثانية"
