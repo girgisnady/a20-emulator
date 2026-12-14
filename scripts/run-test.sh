@@ -316,6 +316,18 @@ else
   fi
 fi
 
+# ---------- تشخيص: بيانات التطبيق (لو الصورة بتسمح بـadb root) ----------
+if [ -n "$PKG" ]; then
+  adb root > "$OUT/root.log" 2>&1 || true
+  sleep 2
+  adb wait-for-device > /dev/null 2>&1 || true
+  adb shell "id" >> "$OUT/root.log" 2>&1 || true
+  adb shell "ls -la /data/data/$PKG/shared_prefs /data/data/$PKG/files 2>&1" > "$OUT/prefs-list.txt" 2>&1 || true
+  adb shell "cat /data/data/$PKG/shared_prefs/*.xml 2>&1" > "$OUT/prefs.xml" 2>&1 || true
+  cat "$OUT/root.log"
+  cat "$OUT/prefs-list.txt"
+fi
+
 log "6/6 اللوج"
 adb logcat -d > "$OUT/logcat.txt" 2>/dev/null || true
 if grep -q "FATAL EXCEPTION" "$OUT/logcat.txt" 2>/dev/null; then
