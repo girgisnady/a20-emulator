@@ -1,0 +1,3 @@
+    mFocusedApp=Token{a9b17b5 ActivityRecord{23827ec u0 com.girgis.home/.HomeActivity t6}}
+  mCurrentFocus=Window{cb42e20 u0 com.girgis.home/com.girgis.home.HomeActivity}
+  mFocusedApp=AppWindowToken{406e4a token=Token{a9b17b5 ActivityRecord{23827ec u0 com.girgis.home/.HomeActivity t6}}}
