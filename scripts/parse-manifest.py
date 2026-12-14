@@ -30,7 +30,7 @@ def main():
         return name
 
     listeners, accessibility, perms = [], [], []
-    for svc in root.findall('service'):
+    for svc in root.iter('service'):
         acts = set()
         for f in svc.findall('intent-filter'):
             for a in f.findall('action'):
@@ -44,7 +44,7 @@ def main():
         if ACC_ACTION in acts or perm == ACC_PERM:
             accessibility.append(c)
     for tag in ('uses-permission', 'uses-permission-sdk-23'):
-        for p in root.findall(tag):
+        for p in root.iter(tag):
             n = p.get(A + 'name')
             if n:
                 perms.append(n)
