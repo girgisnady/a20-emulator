@@ -20,6 +20,16 @@ AVDMANAGER="$SDK/cmdline-tools/latest/bin/avdmanager"
 [ -x "$AVDMANAGER" ] || AVDMANAGER="$(command -v avdmanager || true)"
 EMULATOR="$SDK/emulator/emulator"
 [ -x "$EMULATOR" ] || EMULATOR="$(command -v emulator || true)"
+ADB="$SDK/platform-tools/adb"
+[ -x "$ADB" ] || ADB="$(command -v adb || true)"
+if [ -z "$ADB" ] || [ ! -x "$ADB" ]; then
+  echo "مفيش adb في الـSDK ولا في PATH"
+  ls -l "$SDK" || true
+  exit 1
+fi
+adb() { "$ADB" "$@"; }
+log "adb=$ADB"
+
 log "SDK=$SDK"
 log "sdkmanager=$SDKMANAGER"
 log "avdmanager=$AVDMANAGER"
