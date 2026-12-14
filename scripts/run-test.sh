@@ -1,0 +1,181 @@
+#!/usr/bin/env bash
+# محاكي أندرويد 9 بمقاس جالكسي A20 (720x1560 / 268dpi)
+# يثبّت APK، يفتحه، ويصوّر: screenshot + فيديو + logcat.
+set -uo pipefail
+
+OUT="${OUT_DIR:-out}"
+mkdir -p "$OUT"
+SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+IMAGE="system-images;android-28;google_apis;x86_64"
+AVD="a20"
+W=720
+H=1560
+DPI=268
+
+log() { echo "[$(date +%H:%M:%S)] $*"; }
+
+SDKMANAGER="$SDK/cmdline-tools/latest/bin/sdkmanager"
+AVDMANAGER="$SDK/cmdline-tools/latest/bin/avdmanager"
+[ -x "$SDKMANAGER" ] || SDKMANAGER="$(command -v sdkmanager || true)"
+[ -x "$AVDMANAGER" ] || AVDMANAGER="$(command -v avdmanager || true)"
+EMULATOR="$SDK/emulator/emulator"
+[ -x "$EMULATOR" ] || EMULATOR="$(command -v emulator || true)"
+log "SDK=$SDK"
+log "sdkmanager=$SDKMANAGER"
+log "avdmanager=$AVDMANAGER"
+log "emulator=$EMULATOR"
+
+log "1/6 تنزيل مكونات SDK"
+(yes 2>/dev/null || true) | "$SDKMANAGER" --licenses > "$OUT/sdk-licenses.log" 2>&1 || true
+"$SDKMANAGER" --install "platform-tools" "emulator" "platforms;android-28" "$IMAGE" > "$OUT/sdk-install.log" 2>&1
+if [ $? -ne 0 ]; then
+  log "فشل تنزيل مكونات SDK"
+  tail -30 "$OUT/sdk-install.log"
+  exit 1
+fi
+
+log "2/6 إنشاء الجهاز الوهمي"
+echo "no" | "$AVDMANAGER" create avd -n "$AVD" -k "$IMAGE" --force > "$OUT/avd.log" 2>&1
+CFG="$HOME/.android/avd/$AVD.avd/config.ini"
+if [ ! -f "$CFG" ]; then
+  log "مفيش config.ini — فشل إنشاء AVD"
+  tail -30 "$OUT/avd.log"
+  exit 1
+fi
+sed -i -E '/^(hw\.lcd\.(width|height|density)|skin\.|hw\.ramSize|disk\.dataPartition\.size|hw\.gpu\.)/d' "$CFG" || true
+cat >> "$CFG" <<CFGEOF
+hw.lcd.width=$W
+hw.lcd.height=$H
+hw.lcd.density=$DPI
+hw.ramSize=3072
+disk.dataPartition.size=4096M
+hw.gpu.enabled=yes
+hw.gpu.mode=swiftshader_indirect
+skin.dynamic=yes
+skin.name=${W}x${H}
+skin.path=_no_skin
+CFGEOF
+cp "$CFG" "$OUT/avd-config.ini"
+
+log "3/6 تشغيل المحاكي"
+"$EMULATOR" -avd "$AVD" -no-window -no-audio -no-boot-anim -no-snapshot \
+  -gpu swiftshader_indirect -accel on -camera-back emulated -camera-front emulated \
+  -netdelay none -netspeed full > "$OUT/emulator.log" 2>&1 &
+EMU_PID=$!
+adb start-server > /dev/null 2>&1
+BOOTED=0
+for i in $(seq 1 180); do
+  if [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = "1" ]; then
+    BOOTED=1
+    break
+  fi
+  if ! kill -0 "$EMU_PID" 2>/dev/null; then
+    log "المحاكي قفل قبل ما يخلص الإقلاع"
+    break
+  fi
+  sleep 5
+done
+if [ "$BOOTED" != "1" ]; then
+  log "المحاكي ماكملش الإقلاع"
+  tail -60 "$OUT/emulator.log"
+  adb devices -l
+  exit 1
+fi
+log "المحاكي جاهز"
+
+adb shell "wm size ${W}x${H}" > /dev/null 2>&1 || true
+adb shell "wm density $DPI" > /dev/null 2>&1 || true
+for s in window_animation_scale transition_animation_scale animator_duration_scale; do
+  adb shell settings put global "$s" 0 > /dev/null 2>&1 || true
+done
+adb shell wm dismiss-keyguard > /dev/null 2>&1 || true
+adb shell input keyevent 82 > /dev/null 2>&1 || true
+sleep 3
+{
+  echo "android_release=$(adb shell getprop ro.build.version.release | tr -d '\r')"
+  echo "sdk=$(adb shell getprop ro.build.version.sdk | tr -d '\r')"
+  echo "abi=$(adb shell getprop ro.product.cpu.abi | tr -d '\r')"
+  adb shell wm size | tr -d '\r'
+  adb shell wm density | tr -d '\r'
+} > "$OUT/device.txt" 2>/dev/null || true
+adb exec-out screencap -p > "$OUT/00-home.png" 2>/dev/null || true
+
+APK=""
+PKG="${PACKAGE:-}"
+if [ -n "${APK_URL:-}" ]; then
+  log "تنزيل APK من الرابط"
+  curl -fsSL --retry 3 --retry-delay 2 -o "$OUT/app.apk" "$APK_URL" || { log "فشل تنزيل الـAPK"; exit 1; }
+  APK="$OUT/app.apk"
+else
+  APK="$(find apk -maxdepth 1 -iname '*.apk' 2>/dev/null | head -1)"
+fi
+
+if [ -z "$APK" ]; then
+  log "مفيش APK — اتصرّفنا الشاشة الرئيسية بس"
+  echo "none" > "$OUT/package.txt"
+else
+  log "4/6 تثبيت $APK"
+  AAPT="$(ls -d "$SDK"/build-tools/*/aapt2 2>/dev/null | tail -1)"
+  if [ -z "$PKG" ] && [ -n "$AAPT" ]; then
+    PKG="$("$AAPT" dump badging "$APK" 2>/dev/null | sed -n "s/^package: name='\([^']*\)'.*/\1/p" | head -1)"
+  fi
+  log "الحزمة: ${PKG:-مش معروفة}"
+  echo "${PKG:-unknown}" > "$OUT/package.txt"
+  adb install -r -g "$APK" > "$OUT/install.log" 2>&1 || { log "التثبيت فشل"; tail -20 "$OUT/install.log"; }
+
+  log "5/6 فتح التطبيق"
+  if [ -n "$PKG" ]; then
+    adb shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 > "$OUT/launch.log" 2>&1 || true
+    sleep 2
+    ACT="$(adb shell cmd package resolve-activity --brief "$PKG" 2>/dev/null | tail -1 | tr -d '\r')"
+    case "$ACT" in
+      */*) adb shell am start -n "$ACT" >> "$OUT/launch.log" 2>&1 || true ;;
+    esac
+  fi
+  sleep "${WAIT_SECONDS:-15}"
+  adb exec-out screencap -p > "$OUT/10-app.png" 2>/dev/null || true
+  adb shell dumpsys window 2>/dev/null | grep -E 'mCurrentFocus|mFocusedApp' > "$OUT/focus.txt" || true
+  cat "$OUT/focus.txt" 2>/dev/null || true
+
+  V="${VIDEO_SECONDS:-0}"
+  if [ "$V" -gt 0 ] 2>/dev/null; then
+    log "تسجيل فيديو $V ثانية"
+    adb shell screenrecord --bit-rate 4000000 --time-limit "$V" /sdcard/demo.mp4 > /dev/null 2>&1 &
+    SR=$!
+    sleep $((V + 5))
+    wait $SR 2>/dev/null || true
+    adb pull /sdcard/demo.mp4 "$OUT/demo.mp4" > /dev/null 2>&1 || true
+    adb exec-out screencap -p > "$OUT/20-after-video.png" 2>/dev/null || true
+  fi
+fi
+
+log "6/6 اللوج"
+adb logcat -d > "$OUT/logcat.txt" 2>/dev/null || true
+if grep -q "FATAL EXCEPTION" "$OUT/logcat.txt" 2>/dev/null; then
+  awk '/FATAL EXCEPTION/{f=1} f' "$OUT/logcat.txt" | head -100 > "$OUT/crash.txt"
+  log "فيه كراش — شوف crash.txt"
+else
+  log "مفيش كراش في اللوج"
+fi
+adb emu kill > /dev/null 2>&1 || true
+
+if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+  {
+    echo "## نتيجة تجربة المحاكي"
+    echo ""
+    echo '```'
+    cat "$OUT/device.txt" 2>/dev/null || true
+    echo "package: ${PKG:-none}"
+    cat "$OUT/focus.txt" 2>/dev/null || true
+    echo '```'
+    if [ -f "$OUT/crash.txt" ]; then
+      echo ""
+      echo "**فيه كراش** — التفاصيل في crash.txt"
+    else
+      echo ""
+      echo "مفيش كراش في اللوج"
+    fi
+  } >> "$GITHUB_STEP_SUMMARY"
+fi
+
+ls -la "$OUT"
