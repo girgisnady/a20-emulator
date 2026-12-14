@@ -1,0 +1,4 @@
+ACCESSIBILITY=com.girgis.home/.HideService
+PERM=android.permission.VIBRATE
+PERM=android.permission.MODIFY_AUDIO_SETTINGS
+PERM=android.permission.QUERY_ALL_PACKAGES

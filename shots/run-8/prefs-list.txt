@@ -1,0 +1,4 @@
+ls: /data/data/com.girgis.home/files: No such file or directory
+total 12
+drwxrwx--x 2 u0_a86 u0_a86 4096 2026-12-14 19:22 .
+drwx------ 5 u0_a86 u0_a86 4096 2026-12-14 19:22 ..
