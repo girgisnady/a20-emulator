@@ -178,6 +178,83 @@ else
   echo "${PKG:-unknown}" > "$OUT/package.txt"
   adb install -r -g "$APK" > "$OUT/install.log" 2>&1 || { log "التثبيت فشل"; tail -20 "$OUT/install.log"; }
 
+  # ---------- تفعيل الصلاحيات تلقائي ----------
+  PERMS="$OUT/permissions.txt"
+  : > "$PERMS"
+  if [ -n "$PKG" ]; then
+    MAN="$OUT/manifest.xml"
+    APKAN="$SDK/cmdline-tools/latest/bin/apkanalyzer"
+    if [ -x "$APKAN" ]; then
+      "$APKAN" manifest print "$APK" > "$MAN" 2> "$OUT/manifest.err" || true
+    fi
+    PLIST="$OUT/perm-list.txt"
+    : > "$PLIST"
+    if [ -s "$MAN" ] && [ -f scripts/parse-manifest.py ]; then
+      python3 scripts/parse-manifest.py "$MAN" "$PKG" > "$PLIST" 2> "$OUT/perm-parse.err" || true
+    else
+      echo "لا يوجد مانيفست مقروء — تخطينا تفعيل الصلاحيات" >> "$PERMS"
+    fi
+
+    LISTENERS="$(grep '^LISTENER=' "$PLIST" 2>/dev/null | cut -d= -f2- | tr '\n' ' ')"
+    ACCESS="$(grep '^ACCESSIBILITY=' "$PLIST" 2>/dev/null | cut -d= -f2- | tr '\n' ' ')"
+
+    if [ -z "$LISTENERS" ]; then
+      echo "صلاحية قراءة الإشعارات: مش موجودة في التطبيق" >> "$PERMS"
+    fi
+    for c in $LISTENERS; do
+      if adb shell cmd notification allow_listener "$c" > /dev/null 2>&1; then
+        echo "OK listener $c" >> "$PERMS"
+      else
+        echo "FAIL listener $c" >> "$PERMS"
+      fi
+    done
+
+    if [ -z "$ACCESS" ]; then
+      echo "خدمة إمكانية الوصول (قراية الشاشة): مش موجودة في التطبيق" >> "$PERMS"
+    fi
+    for c in $ACCESS; do
+      CUR="$(adb shell settings get secure enabled_accessibility_services 2>/dev/null | tr -d '\r')"
+      if [ "$CUR" = "null" ] || [ -z "$CUR" ]; then
+        NEW="$c"
+      else
+        case ":$CUR:" in
+          *":$c:"*) NEW="$CUR" ;;
+          *) NEW="$CUR:$c" ;;
+        esac
+      fi
+      if adb shell settings put secure enabled_accessibility_services "$NEW" > /dev/null 2>&1 \
+         && adb shell settings put secure accessibility_enabled 1 > /dev/null 2>&1; then
+        echo "OK accessibility $c" >> "$PERMS"
+      else
+        echo "FAIL accessibility $c" >> "$PERMS"
+      fi
+    done
+
+    DECLARED="$(grep '^PERM=' "$PLIST" 2>/dev/null | cut -d= -f2-)"
+    for p in \
+      android.permission.CAMERA android.permission.RECORD_AUDIO \
+      android.permission.READ_EXTERNAL_STORAGE android.permission.WRITE_EXTERNAL_STORAGE \
+      android.permission.READ_CONTACTS android.permission.WRITE_CONTACTS \
+      android.permission.READ_SMS android.permission.SEND_SMS \
+      android.permission.READ_PHONE_STATE android.permission.CALL_PHONE \
+      android.permission.READ_CALL_LOG \
+      android.permission.ACCESS_FINE_LOCATION android.permission.ACCESS_COARSE_LOCATION \
+      android.permission.POST_NOTIFICATIONS \
+      android.permission.READ_MEDIA_IMAGES android.permission.READ_MEDIA_VIDEO android.permission.READ_MEDIA_AUDIO \
+      android.permission.READ_CALENDAR android.permission.WRITE_CALENDAR \
+      android.permission.BODY_SENSORS ; do
+      if printf '%s\n' "$DECLARED" | grep -qx "$p"; then
+        if adb shell pm grant "$PKG" "$p" > /dev/null 2>&1; then
+          echo "OK perm $p" >> "$PERMS"
+        else
+          echo "FAIL perm $p" >> "$PERMS"
+        fi
+      fi
+    done
+    log "الصلاحيات:"
+    cat "$PERMS"
+  fi
+
   log "5/6 فتح التطبيق"
   if [ -n "$PKG" ]; then
     adb shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 > "$OUT/launch.log" 2>&1 || true
@@ -222,6 +299,8 @@ if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
     cat "$OUT/device.txt" 2>/dev/null || true
     echo "package: ${PKG:-none}"
     cat "$OUT/focus.txt" 2>/dev/null || true
+    echo "--- permissions ---"
+    cat "$OUT/permissions.txt" 2>/dev/null || true
     echo '```'
     if [ -f "$OUT/crash.txt" ]; then
       echo ""
