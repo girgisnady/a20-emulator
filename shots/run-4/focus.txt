@@ -1,0 +1,3 @@
+    mFocusedApp=Token{930c7b4 ActivityRecord{d1cac87 u0 com.hafez.rasayel/.MainActivity t6}}
+  mCurrentFocus=Window{fcc0bd u0 com.hafez.rasayel/com.hafez.rasayel.MainActivity}
+  mFocusedApp=AppWindowToken{fd60fdd token=Token{930c7b4 ActivityRecord{d1cac87 u0 com.hafez.rasayel/.MainActivity t6}}}

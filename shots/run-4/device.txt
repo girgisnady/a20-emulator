@@ -1,0 +1,5 @@
+android_release=9
+sdk=28
+abi=x86_64
+Physical size: 720x1560
+Physical density: 268

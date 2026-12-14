@@ -1,0 +1,4 @@
+صلاحية قراءة الإشعارات: مش موجودة في التطبيق
+خدمة إمكانية الوصول (قراية الشاشة): مش موجودة في التطبيق
+OK perm android.permission.READ_EXTERNAL_STORAGE
+OK perm android.permission.WRITE_EXTERNAL_STORAGE
