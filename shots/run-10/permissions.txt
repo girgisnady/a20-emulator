@@ -1,0 +1,2 @@
+صلاحية قراءة الإشعارات: مش موجودة في التطبيق
+OK accessibility com.girgis.home/.HideService

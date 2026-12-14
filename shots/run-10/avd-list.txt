@@ -1,0 +1,7 @@
+Available Android Virtual Devices:
+    Name: a20
+  Device: Nexus 5 (Google)
+    Path: /home/runner/.config/.android/avd/a20.avd
+  Target: Google APIs (Google Inc.)
+          Based on: Android 9.0 ("Pie") Tag/ABI: google_apis/x86_64
+  Sdcard: 512 MB
