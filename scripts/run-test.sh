@@ -34,16 +34,62 @@ if [ $? -ne 0 ]; then
   exit 1
 fi
 
-log "2/6 إنشاء الجهاز الوهمي"
-echo "no" | "$AVDMANAGER" create avd -n "$AVD" -k "$IMAGE" --force > "$OUT/avd.log" 2>&1
-CFG="$HOME/.android/avd/$AVD.avd/config.ini"
-if [ ! -f "$CFG" ]; then
-  log "مفيش config.ini — فشل إنشاء AVD"
-  tail -30 "$OUT/avd.log"
+EMULATOR="$SDK/emulator/emulator"
+[ -x "$EMULATOR" ] || EMULATOR="$(command -v emulator || true)"
+log "emulator=$EMULATOR"
+if [ -z "$EMULATOR" ] || [ ! -x "$EMULATOR" ]; then
+  log "مفيش emulator في الـSDK"
+  ls -l "$SDK" || true
   exit 1
 fi
-sed -i -E '/^(hw\.lcd\.(width|height|density)|skin\.|hw\.ramSize|disk\.dataPartition\.size|hw\.gpu\.)/d' "$CFG" || true
-cat >> "$CFG" <<CFGEOF
+ls -l "$SDK/system-images/android-28/google_apis/x86_64/" 2>&1 | head -5 || true
+
+log "2/6 إنشاء الجهاز الوهمي"
+AVDDIR="$HOME/.android/avd"
+mkdir -p "$AVDDIR"
+echo "no" | "$AVDMANAGER" create avd -n "$AVD" -k "$IMAGE" --force --device "Nexus 5" > "$OUT/avd.log" 2>&1
+CFG="$AVDDIR/$AVD.avd/config.ini"
+if [ ! -f "$CFG" ]; then
+  log "avdmanager ما عملش الجهاز — هنعمله بإيدينا"
+  cat "$OUT/avd.log"
+  rm -rf "$AVDDIR/$AVD.avd"
+  mkdir -p "$AVDDIR/$AVD.avd"
+  printf 'avd.ini.encoding=UTF-8\npath=%s\npath.rel=avd/%s.avd\ntarget=android-28\n' "$AVDDIR/$AVD.avd" "$AVD" > "$AVDDIR/$AVD.ini"
+  cat > "$CFG" <<CFGEOF
+AvdId=$AVD
+avd.ini.displayname=A20 API28
+abi.type=x86_64
+hw.cpu.arch=x86_64
+hw.cpu.ncore=4
+image.sysdir.1=system-images/android-28/google_apis/x86_64/
+tag.id=google_apis
+tag.display=Google APIs
+hw.ramSize=3072
+vm.heapSize=512
+disk.dataPartition.size=4G
+hw.lcd.width=$W
+hw.lcd.height=$H
+hw.lcd.density=$DPI
+hw.lcd.backlight=yes
+skin.dynamic=yes
+skin.name=${W}x${H}
+skin.path=_no_skin
+hw.gpu.enabled=yes
+hw.gpu.mode=swiftshader_indirect
+hw.keyboard=yes
+hw.mainKeys=no
+hw.sdCard=no
+hw.audioInput=no
+hw.audioOutput=no
+hw.camera.back=emulated
+hw.camera.front=emulated
+fastboot.forceColdBoot=yes
+showDeviceFrame=no
+PlayStore.enabled=false
+CFGEOF
+else
+  sed -i -E '/^(hw\.lcd\.(width|height|density)|skin\.|hw\.ramSize|disk\.dataPartition\.size|hw\.gpu\.)/d' "$CFG" || true
+  cat >> "$CFG" <<CFGEOF
 hw.lcd.width=$W
 hw.lcd.height=$H
 hw.lcd.density=$DPI
@@ -55,7 +101,16 @@ skin.dynamic=yes
 skin.name=${W}x${H}
 skin.path=_no_skin
 CFGEOF
+fi
+if [ ! -f "$CFG" ]; then
+  log "لسه مفيش config.ini — وقفنا"
+  exit 1
+fi
+log "config.ini جاهز"
+ls -l "$AVDDIR" || true
 cp "$CFG" "$OUT/avd-config.ini"
+"$AVDMANAGER" list avd > "$OUT/avd-list.txt" 2>&1 || true
+cat "$OUT/avd-list.txt"
 
 log "3/6 تشغيل المحاكي"
 "$EMULATOR" -avd "$AVD" -no-window -no-audio -no-boot-anim -no-snapshot \
