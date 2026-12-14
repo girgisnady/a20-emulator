@@ -19,6 +19,14 @@ on:
         description: "مدة الفيديو بالثواني (0 = بدون فيديو)"
         required: false
         default: "20"
+      keys_script:
+        description: "أوامر تتشغل على الجهاز بعد فتح التطبيق (مثال: input keyevent 24; sleep 0.1; input keyevent 24)"
+        required: false
+        default: ""
+      keys_wait:
+        description: "ثواني انتظار بعد الأوامر قبل التصوير التاني"
+        required: false
+        default: "3"
 
 permissions:
   contents: write
@@ -52,6 +60,8 @@ jobs:
           PACKAGE: ${{ inputs.package }}
           WAIT_SECONDS: ${{ inputs.wait_seconds }}
           VIDEO_SECONDS: ${{ inputs.video_seconds }}
+          KEYS_SCRIPT: ${{ inputs.keys_script }}
+          KEYS_WAIT: ${{ inputs.keys_wait }}
         run: bash scripts/run-test.sh
 
       - name: رفع النتيجة كـArtifact
